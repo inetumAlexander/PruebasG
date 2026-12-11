@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import count
-from typing import List
+from typing import Callable, List, Optional
 
 
 _factura_seq = count(1)
@@ -28,6 +28,10 @@ class Factura:
     id: str
     venta_id: str
     estado: str
+    pdf_visual: Optional[bytes] = None
+
+
+GeneradorPdf = Callable[[Venta], bytes]
 
 
 def _validar_venta(venta: Venta) -> None:
@@ -50,7 +54,29 @@ def _validar_venta(venta: Venta) -> None:
             raise ValueError("el precio_unitario no puede ser negativo")
 
 
-def emitir(venta: Venta) -> Factura:
+def _generar_pdf_visual(venta: Venta, generador_pdf: Optional[GeneradorPdf]) -> Optional[bytes]:
+    if generador_pdf is None:
+        return None
+    if not callable(generador_pdf):
+        raise TypeError("generador_pdf debe ser invocable")
+    pdf_visual = generador_pdf(venta)
+    if pdf_visual is None:
+        raise ValueError("el generador_pdf debe devolver contenido PDF")
+    if not isinstance(pdf_visual, (bytes, bytearray)):
+        raise TypeError("el contenido PDF debe ser bytes")
+    pdf_visual = bytes(pdf_visual)
+    if not pdf_visual:
+        raise ValueError("el contenido PDF no puede estar vacío")
+    return pdf_visual
+
+
+def emitir(venta: Venta, *, generador_pdf=None) -> Factura:
     _validar_venta(venta)
+    pdf_visual = _generar_pdf_visual(venta, generador_pdf)
     factura_id = f"FAC-{next(_factura_seq):06d}"
-    return Factura(id=factura_id, venta_id=venta.id, estado="timbrada")
+    return Factura(
+        id=factura_id,
+        venta_id=venta.id,
+        estado="timbrada",
+        pdf_visual=pdf_visual,
+    )
